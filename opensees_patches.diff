@@ -534,3 +534,127 @@ index e133ca7..a6be4b3 100644
    
    int setTrialStrain(double strain, double strainRate = 0.0); 
    double getStrain(void);      
+diff --git a/SRC/element/shell/ASDShellQ4.cpp b/SRC/element/shell/ASDShellQ4.cpp
+index 8596878..3bc4f1a 100644
+--- a/SRC/element/shell/ASDShellQ4.cpp
++++ b/SRC/element/shell/ASDShellQ4.cpp
+@@ -1010,6 +1010,10 @@ int  ASDShellQ4::commitState()
+     if(m_eas) {
+         m_eas->U_converged = m_eas->U;
+         m_eas->Q_converged = m_eas->Q;
++        m_eas->Q_residual_converged = m_eas->Q_residual;
++        m_eas->KQQ_inv_converged = m_eas->KQQ_inv;
++        m_eas->KQU_converged = m_eas->KQU;
++        m_eas->KUQ_converged = m_eas->KUQ;
+     }
+ 
+     // damping
+@@ -1042,6 +1046,10 @@ int  ASDShellQ4::revertToLastCommit()
+     if (m_eas) {
+         m_eas->U = m_eas->U_converged;
+         m_eas->Q = m_eas->Q_converged;
++        m_eas->Q_residual = m_eas->Q_residual_converged;
++        m_eas->KQQ_inv = m_eas->KQQ_inv_converged;
++        m_eas->KQU = m_eas->KQU_converged;
++        m_eas->KUQ = m_eas->KUQ_converged;
+     }
+ 
+     // damping
+@@ -2171,6 +2179,10 @@ void ASDShellQ4::AGQIinitialize()
+     m_eas->Q_converged.Zero();
+     m_eas->U = UL;
+     m_eas->U_converged = UL;
++    m_eas->Q_residual.Zero(); m_eas->Q_residual_converged.Zero();
++    m_eas->KQQ_inv.Zero(); m_eas->KQQ_inv_converged.Zero();
++    m_eas->KQU.Zero(); m_eas->KQU_converged.Zero();
++    m_eas->KUQ.Zero(); m_eas->KUQ_converged.Zero();
+ }
+ 
+ void ASDShellQ4::AGQIupdate(const Vector& UL)
+diff --git a/SRC/element/shell/ASDShellQ4.h b/SRC/element/shell/ASDShellQ4.h
+index 52cb7cd..b6a6172 100644
+--- a/SRC/element/shell/ASDShellQ4.h
++++ b/SRC/element/shell/ASDShellQ4.h
+@@ -113,6 +113,13 @@ public:
+         Matrix KQQ_inv = Matrix(4, 4);
+         Matrix KQU = Matrix(4, 24); // L = G'*C*B
+         Matrix KUQ = Matrix(24, 4); // L^T = B'*C'*G
++        // converged copies: AGQIupdate uses Q_residual, KQQ_inv and KQU from the last iteration, so they must be
++        // restored on revertToLastCommit, otherwise a failed (diverged) step leaves them corrupted and every
++        // later step fails (I-65 fire model, 28 Nov 2026)
++        Vector Q_residual_converged = Vector(4);
++        Matrix KQQ_inv_converged = Matrix(4, 4);
++        Matrix KQU_converged = Matrix(4, 24);
++        Matrix KUQ_converged = Matrix(24, 4);
+     };
+ 
+ public:
+diff --git a/SRC/material/uniaxial/InitStrainMaterial.cpp b/SRC/material/uniaxial/InitStrainMaterial.cpp
+index e7b4bd3..8234e9a 100644
+--- a/SRC/material/uniaxial/InitStrainMaterial.cpp
++++ b/SRC/material/uniaxial/InitStrainMaterial.cpp
+@@ -83,7 +83,7 @@ InitStrainMaterial::InitStrainMaterial(int tag,
+ 				       UniaxialMaterial &material,
+ 				       double epsini)
+   :UniaxialMaterial(tag,MAT_TAG_InitStrain), theMaterial(0),
+-   epsInit(epsini), localStrain(0.0)
++   epsInit(epsini), localStrain(0.0), ClocalStrain(0.0)
+ {
+   theMaterial = material.getCopy();
+ 
+@@ -98,7 +98,7 @@ InitStrainMaterial::InitStrainMaterial(int tag,
+ 
+ InitStrainMaterial::InitStrainMaterial()
+   :UniaxialMaterial(0,MAT_TAG_InitStrain), theMaterial(0),
+-   epsInit(0.0), localStrain(0.0)
++   epsInit(0.0), localStrain(0.0), ClocalStrain(0.0)
+ {
+ 
+ }
+@@ -165,6 +165,7 @@ InitStrainMaterial::getStrainRate(void)
+ int 
+ InitStrainMaterial::commitState(void)
+ {
++  ClocalStrain = localStrain;   // (patched)
+   if (theMaterial)
+     return theMaterial->commitState();
+   else
+@@ -174,6 +175,7 @@ InitStrainMaterial::commitState(void)
+ int 
+ InitStrainMaterial::revertToLastCommit(void)
+ {
++  localStrain = ClocalStrain;   // (patched) a failed step must not leave its trial strain behind
+   if (theMaterial)
+     return theMaterial->revertToLastCommit();
+   else
+@@ -184,6 +186,7 @@ int
+ InitStrainMaterial::revertToStart(void)
+ {
+   int res = 0;
++  localStrain = 0.0; ClocalStrain = 0.0;   // (patched)
+   if (theMaterial) {
+     res = theMaterial->revertToStart();
+     res += theMaterial->setTrialStrain(epsInit);
+@@ -362,7 +365,9 @@ InitStrainMaterial::updateParameter(int parameterID, Information &info)
+   if (parameterID == 1) {
+     this->epsInit = info.theDouble;
+     if (theMaterial) {
+-      theMaterial->setTrialStrain(localStrain+epsInit);
++      // (patched) use the committed strain: after a failed step localStrain is that step's trial strain, and
++      // committing the wrapped material there corrupted its history (I-65 fire model, 28 Nov 2026)
++      theMaterial->setTrialStrain(ClocalStrain+epsInit);
+       theMaterial->commitState();
+     } else
+       return -1;
+diff --git a/SRC/material/uniaxial/InitStrainMaterial.h b/SRC/material/uniaxial/InitStrainMaterial.h
+index d86ca02..2af0382 100644
+--- a/SRC/material/uniaxial/InitStrainMaterial.h
++++ b/SRC/material/uniaxial/InitStrainMaterial.h
+@@ -83,6 +83,7 @@ class InitStrainMaterial : public UniaxialMaterial
+     UniaxialMaterial *theMaterial;
+     double epsInit;
+     double localStrain;
++    double ClocalStrain;   // (patched) committed localStrain, restored on revertToLastCommit
+ };
+ 
+ 

@@ -1010,6 +1010,10 @@ int  ASDShellQ4::commitState()
     if(m_eas) {
         m_eas->U_converged = m_eas->U;
         m_eas->Q_converged = m_eas->Q;
+        m_eas->Q_residual_converged = m_eas->Q_residual;
+        m_eas->KQQ_inv_converged = m_eas->KQQ_inv;
+        m_eas->KQU_converged = m_eas->KQU;
+        m_eas->KUQ_converged = m_eas->KUQ;
     }
 
     // damping
@@ -1042,6 +1046,10 @@ int  ASDShellQ4::revertToLastCommit()
     if (m_eas) {
         m_eas->U = m_eas->U_converged;
         m_eas->Q = m_eas->Q_converged;
+        m_eas->Q_residual = m_eas->Q_residual_converged;
+        m_eas->KQQ_inv = m_eas->KQQ_inv_converged;
+        m_eas->KQU = m_eas->KQU_converged;
+        m_eas->KUQ = m_eas->KUQ_converged;
     }
 
     // damping
@@ -2171,6 +2179,10 @@ void ASDShellQ4::AGQIinitialize()
     m_eas->Q_converged.Zero();
     m_eas->U = UL;
     m_eas->U_converged = UL;
+    m_eas->Q_residual.Zero(); m_eas->Q_residual_converged.Zero();
+    m_eas->KQQ_inv.Zero(); m_eas->KQQ_inv_converged.Zero();
+    m_eas->KQU.Zero(); m_eas->KQU_converged.Zero();
+    m_eas->KUQ.Zero(); m_eas->KUQ_converged.Zero();
 }
 
 void ASDShellQ4::AGQIupdate(const Vector& UL)

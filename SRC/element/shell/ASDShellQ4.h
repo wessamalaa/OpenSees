@@ -113,6 +113,13 @@ public:
         Matrix KQQ_inv = Matrix(4, 4);
         Matrix KQU = Matrix(4, 24); // L = G'*C*B
         Matrix KUQ = Matrix(24, 4); // L^T = B'*C'*G
+        // converged copies: AGQIupdate uses Q_residual, KQQ_inv and KQU from the last iteration, so they must be
+        // restored on revertToLastCommit, otherwise a failed (diverged) step leaves them corrupted and every
+        // later step fails (I-65 fire model, 28 Nov 2026)
+        Vector Q_residual_converged = Vector(4);
+        Matrix KQQ_inv_converged = Matrix(4, 4);
+        Matrix KQU_converged = Matrix(4, 24);
+        Matrix KUQ_converged = Matrix(24, 4);
     };
 
 public:

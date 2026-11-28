@@ -89,4 +89,22 @@ ops.algorithm('Newton'); ops.integrator('LoadControl', 0.0); ops.analysis('Stati
 s = (ops.nodeReaction(2, 1) + ops.nodeReaction(3, 1)) / 0.1
 ref = -15e6 * 3 * 0.025 / (2 + 0.025 ** 3)
 print('concrete held, thermal strain 1e-4: stress %.4f MPa, EC2 curve %.4f MPa' % (s / 1e6, ref / 1e6)); ok &= abs(s / ref - 1) < 0.02
+
+# Recovery after a failed (diverged) step: ASDShellQ4 -corotational with its AGQI enhanced strains must restore the
+# condensation matrices on revertToLastCommit (patch of 28 Nov 2026); before the patch every later step failed.
+def recovers():
+    ops.wipe(); ops.model('basic', '-ndm', 3, '-ndf', 6)
+    ops.nDMaterial('J2PlateFibre', 1, 2.1e11, 0.3, 2.0e8, 5.0e9, 0.0)
+    ops.section('LayeredShell', 1, 4, *([1, 0.0025] * 4))
+    for i, (x, y) in enumerate(((0, 0), (1, 0), (1, 1), (0, 1))): ops.node(i + 1, float(x), float(y), 0.0)
+    ops.element('ASDShellQ4', 1, 1, 2, 3, 4, 1, '-corotational')
+    ops.fix(1, 1, 1, 1, 1, 1, 1); ops.fix(4, 1, 1, 1, 1, 1, 1)
+    for n in (2, 3): ops.mass(n, 10.0, 10.0, 10.0, 0.0, 0.0, 0.0)
+    ops.timeSeries('Linear', 1); ops.pattern('Plain', 1, 1); ops.load(2, 0, 0, -1.0, 0, 0, 0); ops.load(3, 0, 0, -1.0, 0, 0, 0)
+    ops.constraints('Plain'); ops.numberer('Plain'); ops.system('UmfPack'); ops.test('NormDispIncr', 1e-8, 20); ops.algorithm('Newton')
+    ops.integrator('HHT', 0.8); ops.analysis('Transient'); ops.rayleigh(10.0, 0, 0, 0)
+    a = ops.analyze(1, 1.0); ops.test('NormDispIncr', 1e-8, 2); b = ops.analyze(1, 3000.0)
+    ops.test('NormDispIncr', 1e-8, 20); c = ops.analyze(1, 1.0); d = ops.analyze(1, 0.5)
+    return a == 0 and b != 0 and c == 0 and d == 0
+r = recovers(); print('shell recovers after a diverged step:', r); ok &= r
 print('ALL CHECKS PASSED' if ok else 'CHECK FAILED'); sys.exit(0 if ok else 1)

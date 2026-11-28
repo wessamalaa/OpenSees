@@ -83,6 +83,7 @@ class InitStrainMaterial : public UniaxialMaterial
     UniaxialMaterial *theMaterial;
     double epsInit;
     double localStrain;
+    double ClocalStrain;   // (patched) committed localStrain, restored on revertToLastCommit
 };
 
 

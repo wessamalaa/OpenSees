@@ -83,7 +83,7 @@ InitStrainMaterial::InitStrainMaterial(int tag,
 				       UniaxialMaterial &material,
 				       double epsini)
   :UniaxialMaterial(tag,MAT_TAG_InitStrain), theMaterial(0),
-   epsInit(epsini), localStrain(0.0)
+   epsInit(epsini), localStrain(0.0), ClocalStrain(0.0)
 {
   theMaterial = material.getCopy();
 
@@ -98,7 +98,7 @@ InitStrainMaterial::InitStrainMaterial(int tag,
 
 InitStrainMaterial::InitStrainMaterial()
   :UniaxialMaterial(0,MAT_TAG_InitStrain), theMaterial(0),
-   epsInit(0.0), localStrain(0.0)
+   epsInit(0.0), localStrain(0.0), ClocalStrain(0.0)
 {
 
 }
@@ -165,6 +165,7 @@ InitStrainMaterial::getStrainRate(void)
 int 
 InitStrainMaterial::commitState(void)
 {
+  ClocalStrain = localStrain;   // (patched)
   if (theMaterial)
     return theMaterial->commitState();
   else
@@ -174,6 +175,7 @@ InitStrainMaterial::commitState(void)
 int 
 InitStrainMaterial::revertToLastCommit(void)
 {
+  localStrain = ClocalStrain;   // (patched) a failed step must not leave its trial strain behind
   if (theMaterial)
     return theMaterial->revertToLastCommit();
   else
@@ -184,6 +186,7 @@ int
 InitStrainMaterial::revertToStart(void)
 {
   int res = 0;
+  localStrain = 0.0; ClocalStrain = 0.0;   // (patched)
   if (theMaterial) {
     res = theMaterial->revertToStart();
     res += theMaterial->setTrialStrain(epsInit);
@@ -362,7 +365,9 @@ InitStrainMaterial::updateParameter(int parameterID, Information &info)
   if (parameterID == 1) {
     this->epsInit = info.theDouble;
     if (theMaterial) {
-      theMaterial->setTrialStrain(localStrain+epsInit);
+      // (patched) use the committed strain: after a failed step localStrain is that step's trial strain, and
+      // committing the wrapped material there corrupted its history (I-65 fire model, 28 Nov 2026)
+      theMaterial->setTrialStrain(ClocalStrain+epsInit);
       theMaterial->commitState();
     } else
       return -1;
