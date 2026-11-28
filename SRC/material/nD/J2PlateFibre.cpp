@@ -104,6 +104,7 @@ J2PlateFibre::J2PlateFibre
 {
   sigmaY = fabs(sigmaY);
   sigmaYn = fabs(sigmaYn);
+  ecFp = 0.0; ecFy = 0.0; ecFu = 0.0; ecN = 0; ecDirty = true;   // (patched)
   
   epsPn[0] = 0.0;
   epsPn[1] = 0.0;
@@ -127,6 +128,7 @@ J2PlateFibre::J2PlateFibre():
   rho(0.0), sigmaYn(0.0), epsTh(0.0), sigmaYmax(0.0),
   parameterID(0), SHVs(0), Tepsilon(5), dg_n1(0.0)
 {
+  ecFp = 0.0; ecFy = 0.0; ecFu = 0.0; ecN = 0; ecDirty = true;   // (patched)
   epsPn[0] = 0.0;
   epsPn[1] = 0.0;
   epsPn[2] = 0.0;
@@ -215,6 +217,7 @@ J2PlateFibre::getTangent (void)
     Fy = sigmaYn;
   double Hl = Hiso;                                       // (patched) EC3 plateau: yield capped at sigmaYmax
   if (sigmaYmax > 0.0 && Fy + Hiso*alphan >= sigmaYmax) { Fy = sigmaYmax; Hl = 0.0; }
+  if (ecFp > 0.0) { double Kc, Hc; ecHard(alphan, Kc, Hc); Fy = Kc - Hc*alphan; Hl = Hc; }   // (patched) EC curve
   
   static const double one3 = 1.0/3;
   static const double two3 = 2.0*one3;
@@ -258,6 +261,7 @@ J2PlateFibre::getTangent (void)
     static Vector dx(6);
     for (int pass = 0; pass < 2; pass++) {                  // (patched) redo on the plateau if the cap is crossed
     dg = 0.0; q = q0;
+    if (ecFp > 0.0) { double Kc, Hc; ecHard(alphan, Kc, Hc); Fy = Kc - Hc*alphan; Hl = Hc; }   // (patched)
 
     x(0) = xsi[0]; R(0) = 0.0;
     x(1) = xsi[1]; R(1) = 0.0;
@@ -265,6 +269,7 @@ J2PlateFibre::getTangent (void)
     x(3) = xsi[3]; R(3) = 0.0;
     x(4) = xsi[4]; R(4) = 0.0;
     x(5) = dg;     R(5) = q - root23*(Fy + Hl*alphan);   // (patched) = F on pass 0
+    if (ecFp > 0.0) { ecReturnMap(xsi, C00, C01, C10, C11, twoG, two3Hkin, x, R, dg, q, Fy, Hl); dg_n1 = dg; }   // (patched) bracketed EC return map
 
 
     int iter = 0; int maxIter = 25;
@@ -305,6 +310,7 @@ J2PlateFibre::getTangent (void)
       R(3) = x(3) - xsi[3] + dg*(twoG+two3Hkin)*x(3);
       R(4) = x(4) - xsi[4] + dg*(twoG+two3Hkin)*x(4);
       R(5) = q - root23*(Fy + Hl*(alphan+dg*root23*q));
+      if (ecFp > 0.0) { double ac = alphan+dg*root23*q, Kc, Hc; ecHard(ac, Kc, Hc); Fy = Kc - Hc*ac; Hl = Hc; R(5) = q - root23*Kc; }   // (patched)
     }
 
     if (iter == maxIter) {
@@ -438,6 +444,7 @@ J2PlateFibre::getStress (void)
     Fy = sigmaYn;
   double Hl = Hiso;                                       // (patched) EC3 plateau: yield capped at sigmaYmax
   if (sigmaYmax > 0.0 && Fy + Hiso*alphan >= sigmaYmax) { Fy = sigmaYmax; Hl = 0.0; }
+  if (ecFp > 0.0) { double Kc, Hc; ecHard(alphan, Kc, Hc); Fy = Kc - Hc*alphan; Hl = Hc; }   // (patched) EC curve
   
   static const double one3 = 1.0/3;
   static const double two3 = 2.0*one3;
@@ -473,6 +480,7 @@ J2PlateFibre::getStress (void)
     static Vector dx(6);
     for (int pass = 0; pass < 2; pass++) {                  // (patched) redo on the plateau if the cap is crossed
     dg = 0.0; q = q0;
+    if (ecFp > 0.0) { double Kc, Hc; ecHard(alphan, Kc, Hc); Fy = Kc - Hc*alphan; Hl = Hc; }   // (patched)
 
     x(0) = xsi[0]; R(0) = 0.0;
     x(1) = xsi[1]; R(1) = 0.0;
@@ -480,6 +488,7 @@ J2PlateFibre::getStress (void)
     x(3) = xsi[3]; R(3) = 0.0;
     x(4) = xsi[4]; R(4) = 0.0;
     x(5) = dg;     R(5) = q - root23*(Fy + Hl*alphan);   // (patched) = F on pass 0
+    if (ecFp > 0.0) { ecReturnMap(xsi, C00, C01, C10, C11, twoG, two3Hkin, x, R, dg, q, Fy, Hl); dg_n1 = dg; }   // (patched) bracketed EC return map
 
 
     int iter = 0; int maxIter = 25;
@@ -520,6 +529,7 @@ J2PlateFibre::getStress (void)
       R(3) = x(3) - xsi[3] + dg*(twoG+two3Hkin)*x(3);
       R(4) = x(4) - xsi[4] + dg*(twoG+two3Hkin)*x(4);
       R(5) = q - root23*(Fy + Hl*(alphan+dg*root23*q));
+      if (ecFp > 0.0) { double ac = alphan+dg*root23*q, Kc, Hc; ecHard(ac, Kc, Hc); Fy = Kc - Hc*ac; Hl = Hc; R(5) = q - root23*Kc; }   // (patched)
     }
     if (iter == maxIter) {
       //opserr << "J2PlateFibre::getStress -- maxIter reached " << R.Norm() << endln;
@@ -616,6 +626,7 @@ J2PlateFibre::getCopy (void)
 
   theCopy->epsTh = epsTh;
   theCopy->sigmaYmax = sigmaYmax;   // (patched)
+  theCopy->ecFp = ecFp; theCopy->ecFy = ecFy; theCopy->ecFu = ecFu; theCopy->ecDirty = true;   // (patched)
   return theCopy;
 }
 
@@ -1033,6 +1044,18 @@ J2PlateFibre::setParameter(const char **argv, int argc,
     param.setValue(sigmaYmax);
     return param.addObject(10, this);
   }
+  else if (strcmp(argv[0],"ecFp") == 0 || strcmp(argv[0],"fp") == 0) {   // (patched) EC curve: proportional limit
+    param.setValue(ecFp);
+    return param.addObject(11, this);
+  }
+  else if (strcmp(argv[0],"ecFy") == 0) {      // (patched) EC curve: effective yield strength at 2 % strain
+    param.setValue(ecFy);
+    return param.addObject(12, this);
+  }
+  else if (strcmp(argv[0],"ecFu") == 0 || strcmp(argv[0],"fu") == 0) {   // (patched) EC curve: ultimate strength (Annex A)
+    param.setValue(ecFu);
+    return param.addObject(13, this);
+  }
   else if (strcmp(argv[0],"epsTh") == 0) {      // (patched) thermal strain
     param.setValue(epsTh);
     return param.addObject(9, this);
@@ -1051,6 +1074,7 @@ J2PlateFibre::updateParameter(int parameterID, Information &info)
   switch(parameterID) {
   case 1:
     E = info.theDouble;
+    ecDirty = true;                              // (patched) the EC table depends on E
     return 0;
   case 2:
     nu = info.theDouble;
@@ -1058,6 +1082,15 @@ J2PlateFibre::updateParameter(int parameterID, Information &info)
   case 3:
     rho = info.theDouble;
     return 0;    
+  case 11:                                       // (patched) EC curve parameters
+    ecFp = fabs(info.theDouble); ecDirty = true;
+    return 0;
+  case 12:
+    ecFy = fabs(info.theDouble); ecDirty = true;
+    return 0;
+  case 13:
+    ecFu = fabs(info.theDouble); ecDirty = true;
+    return 0;
   case 5:
     sigmaY = info.theDouble;
     return 0;
@@ -1087,4 +1120,124 @@ J2PlateFibre::activateParameter(int paramID)
   parameterID = paramID;
 
   return 0;
+}
+
+
+// (patched) EN 1993-1-2 Table 3.1 / Fig. 3.1 curve with Annex A strain hardening (= EN 1994-1-2), written as a
+// piecewise-linear isotropic hardening law K(alpha): yield stress vs equivalent plastic strain (engineering values).
+void
+J2PlateFibre::ecBuild(void)
+{
+  ecDirty = false; ecN = 0;
+  if (ecFp <= 0.0 || E <= 0.0) return;
+  const double pi = 3.14159265358979323846;
+  double fp = ecFp;
+  double fy = (ecFy > fp) ? ecFy : fp;
+  double fu = (ecFu > fy) ? ecFu : fy;
+  const double ey = 0.02, et = 0.15;
+  double ep = fp/E;
+  ecA[0] = 0.0; ecK[0] = fp; ecN = 1;
+  if (fy > fp*(1.0+1.0e-9) && ep < ey) {          // elliptical branch between the proportional limit and 2 %
+    double d = ey - ep, df = fy - fp;
+    double den = d*E - 2.0*df;
+    if (den < 1.0e-12*E) den = 1.0e-12*E;
+    double c = df*df/den;
+    double a = sqrt(d*(d + c/E));
+    double b = sqrt(c*d*E + c*c);
+    const int nEl = 36;
+    for (int k = 1; k <= nEl && ecN < EC_NPT-3; k++) {
+      double s = 1.0 - cos(0.5*pi*k/nEl);          // points clustered near the proportional limit
+      double eps = ep + d*s;
+      double r = a*a - (ey-eps)*(ey-eps);
+      if (r < 0.0) r = 0.0;
+      double sig = fp - c + (b/a)*sqrt(r);
+      double alp = eps - sig/E;
+      if (alp > ecA[ecN-1] && sig >= ecK[ecN-1]) { ecA[ecN] = alp; ecK[ecN] = sig; ecN++; }
+    }
+  }
+  double alp = ey - fy/E;                           // fy,T at 2 % strain
+  if (alp > ecA[ecN-1]) { ecA[ecN] = alp; ecK[ecN] = fy; ecN++; }
+  else ecK[ecN-1] = fy;
+  if (fu > fy*(1.0+1.0e-9)) {                       // Annex A: linear to fu,T at 4 % strain
+    alp = 0.04 - fu/E;
+    if (alp > ecA[ecN-1]) { ecA[ecN] = alp; ecK[ecN] = fu; ecN++; }
+  }
+  double sEnd = (fu > fy) ? fu : fy;                 // plateau to 15 % strain, flat afterwards
+  alp = et - sEnd/E;
+  if (alp > ecA[ecN-1]) { ecA[ecN] = alp; ecK[ecN] = sEnd; ecN++; }
+}
+
+void
+J2PlateFibre::ecHard(double alpha, double &K, double &H)
+{
+  if (ecDirty) this->ecBuild();
+  if (ecN <= 0) { K = sigmaY; H = Hiso; return; }
+  if (ecN == 1) { K = ecK[0]; H = 0.0; return; }
+  if (alpha <= ecA[0]) { K = ecK[0]; H = (ecK[1]-ecK[0])/(ecA[1]-ecA[0]); return; }
+  for (int i = 1; i < ecN; i++) {
+    if (alpha <= ecA[i]) {
+      H = (ecK[i]-ecK[i-1])/(ecA[i]-ecA[i-1]);
+      K = ecK[i-1] + H*(alpha-ecA[i-1]);
+      return;
+    }
+  }
+  K = ecK[ecN-1]; H = 0.0;
+}
+
+// (patched) return map for the piecewise-linear EC hardening law: the trial stress update x(dg) is solved exactly for
+// a given plastic multiplier dg and the scalar yield condition f(dg) = q(dg) - sqrt(2/3) K(alpha_n + dg sqrt(2/3) q(dg))
+// (monotonically decreasing) is bracketed and solved by the Illinois method. This avoids the Newton iteration
+// oscillating between hardening segments for large strain increments. On return x, dg, q are the converged values,
+// Fy and Hl the hardening law linearised at the new alpha (for the consistent tangent) and R the residual.
+void
+J2PlateFibre::ecReturnMap(const double *xsi, double C00, double C01, double C10, double C11, double twoG, double two3Hkin,
+                          Vector &x, Vector &R, double &dg, double &q, double &Fy, double &Hl)
+{
+  static const double one3 = 1.0/3;
+  static const double two3 = 2.0*one3;
+  static const double root23 = sqrt(two3);
+  double xo[5], qo = 0.0, fo = 0.0;
+  // stress and yield function for a given dg
+  #define EC_EVAL(g) { \
+    double a00 = 1.0 + (g)*(two3*C00-one3*C01+two3Hkin), a01 = (g)*(two3*C01-one3*C00); \
+    double a10 = (g)*(two3*C10-one3*C11), a11 = 1.0 + (g)*(two3*C11-one3*C10+two3Hkin); \
+    double det = a00*a11 - a01*a10; \
+    xo[0] = ( a11*xsi[0] - a01*xsi[1])/det; \
+    xo[1] = (-a10*xsi[0] + a00*xsi[1])/det; \
+    double sd = 1.0 + (g)*(twoG+two3Hkin); \
+    xo[2] = xsi[2]/sd; xo[3] = xsi[3]/sd; xo[4] = xsi[4]/sd; \
+    qo = sqrt(two3*(xo[0]*xo[0] + xo[1]*xo[1] - xo[0]*xo[1]) + 2.0*(xo[2]*xo[2] + xo[3]*xo[3] + xo[4]*xo[4])); \
+    double Kq, Hq; ecHard(alphan + (g)*root23*qo, Kq, Hq); \
+    fo = qo - root23*Kq; }
+
+  double tol = 1.0e-12*(ecFy + ecFp + 1.0);
+  double gLo = 0.0;
+  EC_EVAL(0.0);
+  double fLo = fo;
+  if (fLo <= tol) { dg = 0.0; q = qo; return; }
+  double gHi = 1.0e-15, fHi = fLo;
+  int k = 0;
+  for (k = 0; k < 400; k++) {                       // bracket the root
+    EC_EVAL(gHi);
+    fHi = fo;
+    if (fHi <= 0.0) break;
+    gLo = gHi; fLo = fHi; gHi *= 2.0;
+  }
+  double g = gHi;
+  int side = 0;
+  for (k = 0; k < 200; k++) {                       // Illinois (modified regula falsi)
+    g = (gLo*fHi - gHi*fLo)/(fHi - fLo);
+    EC_EVAL(g);
+    if (fabs(fo) <= tol || (gHi - gLo) <= 1.0e-15*gHi) break;
+    if (fo > 0.0) { gLo = g; fLo = fo; if (side == 1) fHi *= 0.5; side = 1; }
+    else          { gHi = g; fHi = fo; if (side == -1) fLo *= 0.5; side = -1; }
+  }
+  #undef EC_EVAL
+  dg = g; q = qo;
+  for (int i = 0; i < 5; i++) { x(i) = xo[i]; R(i) = 0.0; }
+  x(5) = dg;
+  double ac = alphan + dg*root23*q, Kc, Hc;
+  ecHard(ac, Kc, Hc);
+  Fy = Kc - Hc*ac; Hl = Hc;
+  R(5) = q - root23*Kc;
 }

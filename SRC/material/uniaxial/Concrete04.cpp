@@ -36,6 +36,9 @@
 
 
 #include <Concrete04.h>
+#include <Parameter.h>      // (patched)
+#include <Information.h>    // (patched)
+#include <string.h>
 #include <Vector.h>
 #include <Matrix.h>
 #include <Channel.h>
@@ -562,3 +565,32 @@ Concrete04::getMaterialType()
 	return 0;
 }
 /*// LOWES: end*/
+
+
+// (patched) parameters for temperature-dependent (EN 1992-1-2) values set every step through setParameter
+int
+Concrete04::setParameter(const char **argv, int argc, Parameter &param)
+{
+  if (argc < 1) return -1;
+  if (strcmp(argv[0],"fc") == 0 || strcmp(argv[0],"fpc") == 0) { param.setValue(fpc); return param.addObject(1, this); }
+  if (strcmp(argv[0],"epsc0") == 0 || strcmp(argv[0],"epsco") == 0) { param.setValue(epsc0); return param.addObject(2, this); }
+  if (strcmp(argv[0],"epscu") == 0 || strcmp(argv[0],"epsU") == 0) { param.setValue(epscu); return param.addObject(3, this); }
+  if (strcmp(argv[0],"Ec0") == 0 || strcmp(argv[0],"Ec") == 0) { param.setValue(Ec0); return param.addObject(4, this); }
+  if (strcmp(argv[0],"ft") == 0 || strcmp(argv[0],"fct") == 0) { param.setValue(fct); return param.addObject(5, this); }
+  if (strcmp(argv[0],"etu") == 0) { param.setValue(etu); return param.addObject(6, this); }
+  return -1;
+}
+
+int
+Concrete04::updateParameter(int parameterID, Information &info)
+{
+  switch (parameterID) {
+  case 1: fpc = -fabs(info.theDouble); return 0;
+  case 2: epsc0 = -fabs(info.theDouble); return 0;
+  case 3: epscu = -fabs(info.theDouble); return 0;
+  case 4: Ec0 = fabs(info.theDouble); return 0;
+  case 5: fct = (info.theDouble > 0.0) ? info.theDouble : 0.0; return 0;
+  case 6: etu = fabs(info.theDouble); return 0;
+  default: return -1;
+  }
+}

@@ -95,6 +95,21 @@ class J2PlateFibre : public NDMaterial
   double sigmaYn;
   double sigmaYmax; // (patched) cap on isotropic hardening (EC3 plateau); <= 0 means no cap
   double epsTh;   // (patched) imposed free thermal strain, subtracted from eps11 and eps22
+  // (patched) EN 1993-1-2 / EN 1994-1-2 elevated-temperature stress-strain curve (proportional limit,
+  // elliptical branch to fy at 2 % strain, Annex A strain hardening to fu at 4 %, plateau to 15 %) used as the
+  // isotropic hardening law; active when ecFp > 0. Set fp, fy, fu and E every temperature step.
+  double ecFp;   // proportional limit fp,T
+  double ecFy;   // effective yield strength fy,T at 2 % strain
+  double ecFu;   // ultimate strength fu,T (Annex A); <= ecFy gives the plateau at fy,T
+  enum { EC_NPT = 48 };
+  double ecA[EC_NPT];   // equivalent plastic strain at the table points
+  double ecK[EC_NPT];   // yield stress at the table points
+  int ecN;
+  bool ecDirty;
+  void ecBuild(void);
+  void ecHard(double alpha, double &K, double &H);
+  void ecReturnMap(const double *xsi, double C00, double C01, double C10, double C11, double twoG, double two3Hkin,
+                   Vector &x, Vector &R, double &dg, double &q, double &Fy, double &Hl);
   
   int parameterID;
   Matrix *SHVs;

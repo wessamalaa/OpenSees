@@ -53,6 +53,8 @@ class Concrete04 : public UniaxialMaterial
   ~Concrete04();
 
   const char *getClassType(void) const {return "Concrete04";};
+  int setParameter(const char **argv, int argc, Parameter &param);   // (patched)
+  int updateParameter(int parameterID, Information &info);          // (patched)
   
   int setTrialStrain(double strain, double strainRate = 0.0); 
   double getStrain(void);      

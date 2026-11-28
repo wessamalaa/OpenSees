@@ -1,18 +1,19 @@
 # Builds OpenSeesPy for Windows (Python 3.14) WITH the fire patches (J2PlateFibre thermal strain, return-map
-# tolerance, J2Plasticity yield parameters, 9-point -shellThermal).  Adapted from OpenSees' own Windows CI job.
+# tolerance, J2Plasticity yield parameters, 9-point -shellThermal) and the paper materials (J2PlateFibre full
+# EN 1993-1-2 / EN 1994-1-2 curve with Annex A hardening via ecFp/ecFy/ecFu; Concrete04 setParameter).  Adapted from OpenSees' own Windows CI job.
 # Put this file in .github/workflows/ of your fork of OpenSees/OpenSees and opensees_patches.diff in the repo root,
 # then Actions -> "Build patched OpenSeesPy (Windows)" -> Run workflow.  Result: artifact OpenSeesPy_fire_patched.
 name: Build patched OpenSeesPy (Windows)
 on:
   push:
-    branches: [fire-build]            # pushing the patch to this branch starts the build
+    branches: [fire-build, fire-paper-materials]   # pushing to these branches starts the build
   workflow_dispatch:
     inputs:
       python:
         description: Python version of your PC (python --version)
         default: "3.14"
 permissions:
-  contents: write                     # lets the job store the result on branch fire-build-output
+  contents: write                     # lets the job store the result on branch <branch>-output
 jobs:
   build-win:
     runs-on: windows-2022
@@ -111,19 +112,23 @@ jobs:
           assert s < 260, 'fyMax cap NOT active'
           '@ | Out-File -Encoding utf8 check.py
           python check.py
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          python .github/workflows/check_paper_materials.py
+          if ($LASTEXITCODE -ne 0) { exit 1 }
       - uses: actions/upload-artifact@v4
         with:
           name: OpenSeesPy_fire_patched
           path: |
             ./build/Release/opensees.pyd
             ./build/Release/libiomp5md.dll
-      - name: Store the result on branch fire-build-output (downloadable with plain git)
+      - name: Store the result on branch <branch>-output (downloadable with plain git)
         shell: bash
         run: |
           mkdir -p /tmp/out && cp ./build/Release/opensees.pyd ./build/Release/libiomp5md.dll /tmp/out/
           cd /tmp/out
-          git init -q -b fire-build-output
+          OUT="${GITHUB_REF_NAME}-output"
+          git init -q -b "$OUT"
           git config user.name "fire-build-bot"; git config user.email "fire-build-bot@users.noreply.github.com"
           echo "Built from ${GITHUB_SHA} on $(date -u)" > BUILD_INFO.txt
           git add -A && git commit -q -m "Patched OpenSeesPy for Windows (Python ${{ inputs.python || '3.14' }})"
-          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" fire-build-output
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" "$OUT"
